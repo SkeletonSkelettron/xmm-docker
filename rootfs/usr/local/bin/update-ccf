@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Usage: update-ccf [DIR]
+# Downloads or updates the valid set of XMM-Newton calibration files (~550 files, ~2.9 GB) into DIR (default:
+# $SAS_CCFPATH, i.e. /ccf). ESA's rsync service is down at the time of writing, so this mirrors their anonymous
+# SFTP server as https://www.cosmos.esa.int/web/xmm-newton/current-calibration-files describes. Running it again
+# fetches only what changed and removes files that left the valid set.
+dir=${1:-${SAS_CCFPATH:-/ccf}}
+mkdir -p "$dir" || exit 1
+echo "update-ccf: mirroring the valid CCF set into $dir (sftp://ftp-bdt.cosmos.esa.int, ~2.9 GB the first time)"
+lftp -c "set sftp:auto-confirm yes; set net:max-retries 5; set net:reconnect-interval-base 10;
+         open -u anonymous,anonymous sftp://ftp-bdt.cosmos.esa.int:22;
+         mirror --verbose=1 --continue --delete --parallel=4 /XMM-Newton_public/ccf/valid '$dir'"
+rc=$?
+echo "update-ccf: rc=$rc, $(ls "$dir"/*.CCF 2> /dev/null | wc -l) CCF files in $dir"
+exit $rc

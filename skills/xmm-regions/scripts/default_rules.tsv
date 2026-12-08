@@ -1,0 +1,8 @@
+# Automatic region rules for auto_regions.sh, per event-list SUBMODE and camera class (pn / mos).
+# Columns: SUBMODE  class  SR  BR  DT  DMIN  DMAX   (arcsec: src radius, bkg radius, target and allowed
+# src-bkg centre distance). Derived from 58 hand-made src/bkg pairs for RX J0420.0-5022 (a soft, on-axis
+# point source; 19 ObsIDs). For another target or person, re-derive with analyze_regions.sh + derive_rules.sh.
+PrimeFullWindow	pn	21	39	140	110	180
+PrimeFullWindow	mos	17	40	160	100	200
+PrimeSmallWindow	pn	13	25	76	55	115
+PrimePartialW2	mos	12	20	48	30	65

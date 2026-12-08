@@ -1,0 +1,11 @@
+
+  XMM-Newton analysis desktop
+  ---------------------------
+  /data   your Windows folder (DATA_DIR in .env): put ODF archives here; results appear there too
+  /ccf    calibration files; update them with:  update-ccf
+  heainit, setsas, xspec, ds9, xmgrace          HEASoft 6.37.1, SAS 22.1
+  claude                                        Claude Code, with the xmm-* skills
+  Right-click the desktop for the menu.
+
+  Paste: Shift+Insert, Ctrl+Shift+V or the middle button (Ctrl+V does not paste here).
+  Text to and from Windows: the Clipboard box in the noVNC side panel (tab on the left edge).

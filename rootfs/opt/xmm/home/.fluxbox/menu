@@ -1,0 +1,11 @@
+[begin] (XMM)
+  [exec] (Terminal) {sh -c 'cd /data && exec xterm'}
+  [exec] (Claude Code) {sh -c 'cd /data && exec xterm -title "Claude Code" -e bash -ic claude'}
+  [exec] (ds9) {ds9}
+  [exec] (XSPEC) {sh -c 'cd /data && exec xterm -title XSPEC -e bash -ic "heainit; xspec"'}
+  [exec] (Update calibration files) {xterm -title update-ccf -hold -e update-ccf}
+  [separator]
+  [workspaces] (Workspaces)
+  [config] (Settings)
+  [restart] (Restart window manager)
+[end]

@@ -1,0 +1,50 @@
+# XMM-Newton analysis desktop. Settings come from .env (copy .env.example).
+#   docker compose build                    build the image once (HEASoft compiles from source: 20-60 min)
+#   docker compose run --rm xmm update-ccf  download the calibration files (~2.9 GB) into the xmm-ccf volume
+#   docker compose run --rm ccf             the same, first time, without the image (install.bat runs it during the build)
+#   docker compose up -d                    start; open http://localhost:6080/vnc.html?autoconnect=1&resize=remote
+#   docker compose down                     stop (data, CCF and the Claude login are kept)
+services:
+  xmm:
+    build: .
+    image: xmm-analysis:sas22.1-heasoft6.37.1
+    container_name: xmm
+    hostname: xmm
+    ports:
+      - "127.0.0.1:${VNC_PORT:-6080}:6080"      # browser desktop, reachable only from this computer
+    volumes:
+      - "${DATA_DIR:-./data}:/data"              # your observations: a normal Windows folder, shared both ways
+      - xmm-ccf:/ccf                             # XMM-Newton calibration files (update-ccf)
+      - xmm-claude:/home/xmm/.claude             # Claude Code login, settings, history
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      VNC_GEOMETRY: "${VNC_GEOMETRY:-1920x1080}"
+      TZ: "${TZ:-UTC}"
+    shm_size: "1gb"
+    restart: unless-stopped
+
+  # First CCF download, started by install.bat in its own window while the image builds: a plain Ubuntu container
+  # with lftp runs the image's own update-ccf script, then gives the files to the xmm user (uid 1000), so that
+  # update-ccf inside the xmm container can update them later. The "setup" profile keeps "up" from starting it.
+  ccf:
+    image: ubuntu:24.04
+    profiles: ["setup"]
+    volumes:
+      - xmm-ccf:/ccf
+      - ./rootfs/usr/local/bin/update-ccf:/opt/update-ccf:ro
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        apt-get update -qq && apt-get install -y -qq --no-install-recommends lftp openssh-client ca-certificates > /dev/null || exit 1
+        tr -d '\r' < /opt/update-ccf > /tmp/update-ccf
+        bash /tmp/update-ccf /ccf || touch /tmp/ccf-failed
+        chown -R 1000:1000 /ccf
+        test ! -e /tmp/ccf-failed
+
+# fixed names, so they stay the same if this folder is renamed or moved
+volumes:
+  xmm-ccf:
+    name: xmm-ccf
+  xmm-claude:
+    name: xmm-claude

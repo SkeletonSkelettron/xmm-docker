@@ -1,0 +1,14 @@
+XTerm*faceName: DejaVu Sans Mono
+XTerm*faceSize: 11
+XTerm*selectToClipboard: true
+XTerm*saveLines: 20000
+XTerm*background: #1e1e1e
+XTerm*foreground: #d4d4d4
+XTerm*cursorColor: #d4d4d4
+XTerm*utf8: 1
+! Let programs set the clipboard (OSC 52), as the "c to copy" key on the Claude Code login screen does.
+XTerm*disallowedWindowOps: 20,21,SetXprop
+! Ctrl+Shift+C / Ctrl+Shift+V copy and paste, as in other terminals. Shift+Insert and the middle button paste too.
+XTerm*VT100.translations: #override \n\
+    Ctrl Shift <Key>C: copy-selection(CLIPBOARD) \n\
+    Ctrl Shift <Key>V: insert-selection(CLIPBOARD)

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Usage: fetch-resume URL FILE [CACHEDIR]
+# Puts URL into FILE: copied from CACHEDIR/FILE if that exists (the project's downloads/ folder), otherwise
+# downloaded with resume and retries. A stalled transfer (below 1 kB/s for 60 s) is aborted and resumed, since
+# the HEASARC and ESA servers sometimes drop long downloads.
+url=$1 f=$2 cache=${3:-}
+if [ -n "$cache" ] && [ -s "$cache/$f" ]; then
+    echo "fetch-resume: using $cache/$f"; cp "$cache/$f" "$f"; exit
+fi
+for i in $(seq 60); do
+    curl -fL --connect-timeout 30 --speed-limit 1000 --speed-time 60 -C - -o "$f" "$url" && exit 0
+    echo "fetch-resume: retry $i ($(stat -c %s "$f" 2> /dev/null || echo 0) bytes so far)"; sleep 10
+done
+echo "fetch-resume: could not download $url" >&2; exit 1

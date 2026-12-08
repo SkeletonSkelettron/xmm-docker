@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Entry point of the xmm image.
+#   desktop (default)  start the browser desktop: Xvnc on :1, fluxbox, noVNC on port 6080, and a terminal in /data
+#   anything else      run it as a command with HEASoft and SAS initialised, e.g. "update-ccf", "bash", "fversion"
+# On every start the xmm-* skills are copied from the image into Claude's config volume, so image updates reach it.
+cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+mkdir -p "$cfg/skills"
+for s in /opt/xmm/skills/*/; do n=$(basename "$s"); rm -rf "${cfg:?}/skills/$n"; cp -r "$s" "$cfg/skills/$n"; done
+[ -e "$cfg/CLAUDE.md" ] || cp /opt/xmm/CLAUDE.md "$cfg/CLAUDE.md"
+
+if [ "${1:-desktop}" != desktop ]; then
+    cmd=("$@"); set --       # setsas.sh clears the positional parameters, so keep the command aside
+    . "$HEADAS/headas-init.sh"
+    . "$XMM_SAS/setsas.sh" > /dev/null 2>&1
+    exec "${cmd[@]}"
+fi
+
+[ -n "$(ls /ccf 2>/dev/null)" ] || echo "note: /ccf is empty; run update-ccf (or: docker compose run --rm xmm update-ccf)"
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+Xvnc :1 -geometry "${VNC_GEOMETRY:-1920x1080}" -depth 24 -SecurityTypes None -localhost -rfbport 5901 \
+     -AlwaysShared > /tmp/xvnc.log 2>&1 &
+xvnc=$!
+for _ in $(seq 100); do xdpyinfo -display :1 > /dev/null 2>&1 && break; sleep 0.1; done
+xrdb -merge "$HOME/.Xresources" 2> /dev/null
+autocutsel & autocutsel -selection PRIMARY &            # xterm selections reach the noVNC clipboard
+fluxbox > /tmp/fluxbox.log 2>&1 &
+websockify --web /usr/share/novnc 6080 localhost:5901 > /tmp/novnc.log 2>&1 &
+(cd /data && exec xterm -title "XMM terminal" -geometry 120x36+40+40 \
+     -e bash -c 'cat /opt/xmm/welcome.txt; exec bash -i') &
+echo "desktop ready: http://localhost:${VNC_PORT:-6080}/vnc.html?autoconnect=1&resize=remote"
+wait "$xvnc"
