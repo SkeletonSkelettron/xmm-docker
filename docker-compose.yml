@@ -4,6 +4,8 @@
 #   docker compose run --rm ccf             the same, first time, without the image (install.bat runs it during the build)
 #   docker compose up -d                    start; open http://localhost:6080/vnc.html?autoconnect=1&resize=remote
 #   docker compose down                     stop (data, CCF and the Claude login are kept)
+#   ./start-wslg.sh                         from Ubuntu in WSL: WSLg mode, windows open as Windows windows
+#                                           (adds docker-compose.wslg.yml)
 services:
   xmm:
     build: .

@@ -68,9 +68,24 @@ heainit; xspec - /data/xspec_all.xcm
 - **Calibration files:** menu → "Update calibration files", or `docker compose run --rm xmm update-ccf` in this folder. Only changes are downloaded.
 - **Software or skills:** `docker compose build`, then `start.bat`. The skills are refreshed in Claude on every start. To update the Ubuntu packages too, use `docker compose build --pull --no-cache`, which compiles HEASoft again.
 
-## Faster disk (optional)
+## From Ubuntu in WSL: faster disk and normal Windows windows (optional)
 
-SAS writes many large files. Docker Desktop reaches Windows drives (`C:\`, `D:\`) through a translation layer, which is noticeably slower than Linux disks. For big datasets, keep the data inside WSL instead, e.g. `DATA_DIR=\\wsl$\Ubuntu\home\<you>\xmm` (create the folder there first). The folder still opens in Explorer under "Linux".
+SAS writes many large files. Docker Desktop reaches Windows drives (`C:\`, `D:\`) through a translation layer, which is much slower than a Linux disk; in a virtual machine, emproc/epproc of a few observations can take an hour instead of minutes. Running the project from Ubuntu in WSL avoids that. Its **WSLg mode** also drops the browser desktop: the terminal, ds9, the forms and the plots open as normal Windows windows, and copy and paste work with Windows directly.
+
+1. In PowerShell: `wsl --install -d Ubuntu`. Open Ubuntu and choose a user name and password.
+2. Docker Desktop → Settings → Resources → **WSL integration** → turn on **Ubuntu** → Apply & restart.
+3. In Ubuntu:
+   ```
+   git clone https://github.com/SkeletonSkelettron/xmm-docker ~/xmm-docker
+   cd ~/xmm-docker
+   ./start-wslg.sh
+   ```
+   The image, the calibration files and the Claude login are shared with the Windows install, so nothing is built or downloaded again: WSLg mode takes its own scripts from this folder. On a fresh PC the script builds the image and downloads the calibration files first.
+4. The data folder is `~/xmm-docker/data`. In Explorer it is `\\wsl.localhost\Ubuntu\home\<you>\xmm-docker\data` (also under "Linux" in the left pane): put the archives there and open the results there. From Ubuntu, archives in a Windows folder can be copied with `cp /mnt/c/Users/<you>/Downloads/*.tar.gz ~/xmm-docker/data/`.
+
+Running `./start-wslg.sh` again opens one more terminal. `docker compose down` in `~/xmm-docker` stops everything. The browser desktop works from Ubuntu too: `docker compose up -d`.
+
+WSLg mode needs Windows 11, or Windows 10 with the Store version of WSL. It is new: if no window appears, `docker compose logs` shows why.
 
 ## Where things are
 

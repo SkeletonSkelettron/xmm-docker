@@ -1,0 +1,22 @@
+# WSLg mode: added on top of docker-compose.yml by start-wslg.sh. Use it from Ubuntu in WSL, not from PowerShell.
+# There is no browser desktop. The terminal, ds9, the parameter forms and the plots open as normal Windows windows
+# through WSLg (Windows 11, or Windows 10 with the Store version of WSL), and copy and paste work with Windows.
+#   ./start-wslg.sh       start, or open one more terminal if it is already running
+#   docker compose down   stop
+services:
+  xmm:
+    command: ["wslg"]
+    restart: "no"                                  # start it with start-wslg.sh; WSLg may not be up when Docker starts
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix              # the WSLg X server socket, as in the WSLg containers guide
+      - /mnt/wslg:/mnt/wslg
+      # the WSLg-mode scripts come from this folder, so an image built before WSLg mode works without a rebuild
+      - ./rootfs/usr/local/bin/xmm-entrypoint:/usr/local/bin/xmm-entrypoint:ro
+      - ./rootfs/usr/local/bin/xmm-terminal:/usr/local/bin/xmm-terminal:ro
+      - ./rootfs/opt/xmm/welcome.txt:/opt/xmm/welcome.txt:ro
+      - ./rootfs/opt/xmm/welcome-wslg.txt:/opt/xmm/welcome-wslg.txt:ro
+      - ./rootfs/opt/xmm/home/.Xresources:/opt/xmm/home/.Xresources:ro
+    environment:
+      DISPLAY: "${DISPLAY:-:0}"
+      XMM_MODE: wslg
+      XENVIRONMENT: /opt/xmm/home/.Xresources      # xterm settings, without xrdb on the shared WSLg X server

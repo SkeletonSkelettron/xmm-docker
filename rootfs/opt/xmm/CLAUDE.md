@@ -1,8 +1,10 @@
 # XMM-Newton analysis container
 
-You run inside the xmm Docker image (Ubuntu 24.04), usually started on Windows with Docker Desktop. The user sees this Linux desktop in their browser through noVNC. GUI programs you start (xterm, ds9, xmgrace, Tk forms) open on that desktop: `DISPLAY=:1` is already set.
+You run inside the xmm Docker image (Ubuntu 24.04), usually started on Windows with Docker Desktop. GUI programs you start (xterm, ds9, xmgrace, Tk forms) open on the user's screen through `DISPLAY`, which is already set. There are two modes:
+- **Browser desktop** (default, `DISPLAY=:1`): the user sees a Linux desktop in the browser through noVNC. Text to and from Windows goes through the noVNC Clipboard box.
+- **WSLg mode** (`XMM_MODE=wslg`): there is no desktop of its own. Every window is a normal Windows window, and copy and paste work with Windows directly.
 
-- **Data:** `/data` is a normal Windows folder shared with the host (DATA_DIR in the project's `.env`). The user drops ODF `.tar.gz` archives there and opens the results from Windows.
+- **Data:** `/data` is the user's data folder (DATA_DIR in the project's `.env`), shared with the host. It is a Windows folder, or, when the project runs from Ubuntu in WSL, a folder there that Windows Explorer shows under `\\wsl.localhost\Ubuntu\...`. The user drops ODF `.tar.gz` archives there and opens the results from Windows.
 - **Calibration:** `/ccf` (`SAS_CCFPATH`). If it is empty, run `update-ccf`, which needs no input and downloads ~2.9 GB.
 - **Software:**
   - HEASoft 6.37.1 in `/opt/heasoft` (alias `heainit`);

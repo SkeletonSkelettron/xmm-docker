@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Opens an XMM terminal window in /data with the welcome text, and returns at once.
+# The entrypoint opens the first one; in WSLg mode start-wslg.sh opens more (docker exec xmm xmm-terminal).
+cd /data || exit 1
+setsid xterm -title "XMM terminal" -geometry 120x36+40+40 -e bash -c '
+    cat /opt/xmm/welcome.txt
+    if [ "$XMM_MODE" = wslg ]; then cat /opt/xmm/welcome-wslg.txt; else cat /opt/xmm/welcome-desktop.txt; fi
+    exec bash -i' < /dev/null > /dev/null 2>&1 &
