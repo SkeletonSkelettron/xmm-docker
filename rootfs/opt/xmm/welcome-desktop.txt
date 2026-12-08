@@ -1,6 +1,0 @@
-
-  Right-click the desktop for the menu.
-
-  Paste: Shift+Insert, Ctrl+Shift+V or the middle button (Ctrl+V does not paste here).
-  Text to and from Windows: the Clipboard box in the noVNC side panel (tab on the left edge).
-

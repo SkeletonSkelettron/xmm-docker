@@ -1,5 +1,0 @@
-
-  WSLg mode: these windows are normal Windows windows, and copy and paste work with Windows.
-  Copy: select the text (or Ctrl+Shift+C). Paste: Ctrl+Shift+V or Shift+Insert (Ctrl+V does not paste here).
-  More terminals: ./start-wslg.sh in Ubuntu.  Stop everything: docker compose down
-

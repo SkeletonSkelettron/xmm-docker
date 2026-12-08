@@ -1,6 +1,0 @@
-
-# --- XMM-Newton analysis image ---
-alias heainit='. $HEADAS/headas-init.sh'
-alias setsas='. $XMM_SAS/setsas.sh'
-export SAS_CCFPATH=${SAS_CCFPATH:-/ccf}
-[ -n "$PS1" ] && PS1='\[\e[1;32m\]xmm\[\e[0m\] \[\e[1;34m\]\w\[\e[0m\] λ '

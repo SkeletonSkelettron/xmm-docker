@@ -1,10 +1,8 @@
-# Installers (HEASoft, SAS): the build downloads them itself; see downloads/README.txt
+# Installers (HEASoft, SAS): install.sh downloads them itself; see downloads/README.txt
 downloads/*
 !downloads/README.txt
 
-# Local settings, observations, build logs and test runs
-.env
-data/
+# Local build logs and test runs
 logs/
 testdata/
 *.log
