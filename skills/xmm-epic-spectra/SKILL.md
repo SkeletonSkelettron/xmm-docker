@@ -15,6 +15,7 @@ This is the step after **xmm-sas-reduction** (emproc/epproc) and **xmm-regions**
 - **Nothing ticked.** Observations start unticked, and the user ticks what to run. Never preselect folders, and never queue a run over all folders on your own. When something is new or changed, suggest one folder first.
 - **ObsID in every file name.** Every product is `<prefix>_<name>_<obsid>.<ext>`: the prefix is `pn`, `mos1`, `mos2`, or `mos1u`/`mos2u` for unscheduled exposures, and `<obsid>` is the folder name. So the grouped spectra are `pn_<obsid>.ds`, `mos1_<obsid>.ds`, ..., with `<prefix>_<obsid>.rmf/.arf`, plus `sasvers_<obsid>.read`. The user asked for this so files never share a name across folders. The scripts' `…1`/`…spec` copies are gone, since they only existed to make names unique.
 - **Light curves for every instrument.** spmos1/2.sas make none, but the user wants MOS light curves too, so `LC_MAKE` is on for MOS as well, with the same steps as pn (src/bkg evselect, then epiclccorr) and MOS expressions.
+- **THRESHOLD is chosen per observation.** The user asked for this on 2026-12-24. The form's default is `auto`: each exposure gets its own value from its background curve (SAS `bkgoptrate`, with a noise limit; references/parameters.md). A typed number still works. A saved `epic_spec.conf` keeps its old numbers, so tell the user to pick `auto` in the tabs (or "Reset to defaults") when a form opens with 0.4/0.35.
 - **Parallel.** The SAS tasks are single-threaded and slow, and the user asked for several observations at once: `JOBS` (the form's "Parallel jobs", default 8). In parallel mode the terminal shows one line per task, and the full output goes to the logs.
 - **Plots off by default.** When one is ticked, dsplot opens xmgrace and that folder waits until the window is closed. With parallel jobs several windows can be open at once; say so.
 - **Visible, sequential per folder, end status only**, the same as the other skills. Products stay in each observation folder.
@@ -45,7 +46,7 @@ This is the step after **xmm-sas-reduction** (emproc/epproc) and **xmm-regions**
    - the corrected light curve (made for every instrument by default);
    - the grouped, background-subtracted spectrum with the scaled background (counts/s/keV, log axes).
 
-   It also writes `DATADIR/epic_products.html`: a summary table (exposure, mode, ks, net counts, bins kept, THRESHOLD, mean rate) with all images embedded. Look at one or two PNGs (Read) to make sure they rendered, then send the page with SendUserFile (`display: render`). Point out anything the table makes obvious without judging the science, for example an exposure where THRESHOLD removed almost all the time. The threshold stays the user's choice.
+   It also writes `DATADIR/epic_products.html`: a summary table (exposure, mode, ks, net counts, bins kept, THRESHOLD with "(auto)" where it was chosen automatically, mean rate) with all images embedded. ⚠ marks exposures with less than half of the bins kept. Look at one or two PNGs (Read) to make sure they rendered, then send the page with SendUserFile (`display: render`). Point out anything the table makes obvious without judging the science, for example an exposure where THRESHOLD removed almost all the time. Report the chosen thresholds. If the user wants a cleaner background than the best signal-to-noise, they type a lower number.
 
 7. **XSPEC loader**, when the user wants to fit (they asked for it once, so offer it after a run):
    ```bash
@@ -62,6 +63,7 @@ The pieces:
 - `scripts/epic_spec_gui.sh [DATADIR]`: form, then run.
 - `scripts/epic_spec_form.tcl CONFIG DATADIR`: just the form. It runs in HEASoft's `wish8.6`.
 - `scripts/epic_spec.sh CONFIG LOGDIR FOLDER...`: just the run, from an existing `epic_spec.conf`.
+- `scripts/auto_threshold.sh RATEFILE TIMEBIN [OUTFILE]`: the automatic THRESHOLD of one background curve; only reads the curve, so it can also check old runs.
 - `scripts/make_xspec.sh DATADIR [OBSID...]`: XSPEC scripts that load the grouped spectra.
 
 The fields, defaults and SAS defaults are in references/parameters.md. Read it when the user asks what a parameter does or how the `$PREFIX`/`$OBSID`/`$SRCREG` placeholders work.
@@ -81,7 +83,7 @@ The fields, defaults and SAS defaults are in references/parameters.md. Read it w
   - an empty OVERSAMPLE means "not passed".
 - **MOS1 vs MOS2 background screening.** `spmos1.sas` uses `PATTERN<=12` for the background rate, `spmos2.sas` `PATTERN==0`. Both are kept as the user wrote them; mention the difference if the user asks about MOS GTIs.
 - **Matching binning.** The background spectrum must use the same energycolumn, binning and channels as the source spectrum, or specgroup's `backgndset` won't match. That is why "Same as source" is on by default.
-- **One THRESHOLD per instrument** (pn 0.4, MOS 0.35 counts/s). It can cut almost everything where the quiescent background is higher. For RX J0420, pn of 0844140401 (2019, Full Frame) kept 7 of 208 bins at 0.4. Tell the user and suggest rerunning that folder alone with its own value.
+- **A fixed THRESHOLD fits few observations.** The scripts' numbers (pn 0.4, MOS 0.35 counts/s) are ESA's reference values for a `PATTERN==0` curve, but the pn and MOS1 scripts count more patterns. With 0.4, pn of RX J0420 0844140401 kept 7 of 208 bins and pn of PSR J0108 0670750101 107 of 1267, although most of that time was quiet. `auto` avoids this; when the user types a number, compare it with the curve first.
 - **Tcl variable traces.** The form's `sync` writes to the traced array `v`. Without its reentry guard the nested traces blow up exponentially with three tabs and the form hangs at start. Keep the guard.
 - **Parallel safety.** Each folder job writes only its own folder and log. Status lines are short single appends. The per-task temp output is `LOGDIR/.last_<obsid>`, never a shared file.
 - **No XSPEC in a container.** `xspec` may not start inside a container: missing `libpython3.x`, lapack/blas, and SAS's libextra libstdc++ is too old for it. `show_products.sh` computes the spectrum with ftlist + awk and draws it with `gracebat`. In grace's `xydxdy` set type the columns are `x y dx dy`.

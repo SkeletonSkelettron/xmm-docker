@@ -4,6 +4,7 @@
 # spmos1.sas, spmos2.sas). Opens with the values saved in CONFIG (or the defaults below) and no observation
 # ticked. Run checks the values of the ticked instruments, writes CONFIG (TARGET=, INSTRUMENTS=, FOLDERS=,
 # <inst>.<KEY>=VALUE) and exits 0; Cancel or closing the window exits 1.
+# THRESHOLD is "auto" (chosen per exposure by auto_threshold.sh) or a number.
 # EPIC_FORM_AUTORUN=1 presses Run right away (for testing).
 package require Tk
 
@@ -24,7 +25,7 @@ set mos {
     BKGRATE_TIMEBIN  100
     BKGRATE_EXPR     {#XMMEA_EM && (PI>10000) && (PATTERN%)}
     BKGRATE_PLOT     no
-    THRESHOLD        0.35
+    THRESHOLD        auto
     GTI_EXPR         {RATE<=$THRESHOLD}
     FILTER_EXPR      {#XMMEA_EM && gti($PREFIX_bkggti_$OBSID.fits,TIME) && (PI>150)}
     FLTRATE_TIMEBIN  100
@@ -66,7 +67,7 @@ set defaults(pn) {
     BKGRATE_TIMEBIN  100
     BKGRATE_EXPR     {#XMMEA_EP && (PI>10000&&PI<12000) && (PATTERN<=4)}
     BKGRATE_PLOT     no
-    THRESHOLD        0.4
+    THRESHOLD        auto
     GTI_EXPR         {RATE<=$THRESHOLD}
     FILTER_EXPR      {#XMMEA_EP && gti($PREFIX_bkggti_$OBSID.fits,TIME) && (PI>150)}
     FLTRATE_TIMEBIN  100
@@ -233,6 +234,13 @@ proc choice {f i label key values {hint ""}} {
     set widget($i,$key) $w
     place $f $label $w $hint 0
 }
+proc combo {f i label key values {hint ""}} {   ;# a list of suggestions, but any value can be typed
+    global row widget
+    set w $f.e$row
+    ttk::combobox $w -textvariable v($i,$key) -values $values -width 10
+    set widget($i,$key) $w
+    place $f $label $w $hint 0
+}
 proc check {f i text key {hint ""}} {
     global row widget
     set w $f.e$row
@@ -269,7 +277,8 @@ foreach i $insts {
     check $f $i "Plot background light curve (dsplot, waits until the plot is closed)" BKGRATE_PLOT
 
     set f [section $p "Generate GTI" "tabgtigen: good time intervals (${P}_bkggti_<obsid>.fits)"]
-    field $f $i "THRESHOLD" THRESHOLD "counts/s, used as \$THRESHOLD;  not universal, check it for the mode and background"
+    set num [expr {$ismos ? 0.35 : 0.4}]
+    combo $f $i "THRESHOLD" THRESHOLD [list auto $num] "auto = chosen for each observation from its background curve;  or a number in counts/s (the script had $num)"
     field $f $i "expression" GTI_EXPR "" 1
 
     set f [section $p "Filter event file with GTI" "evselect: filtered event list (${P}_flt_evt_<obsid>.fits)"]
@@ -366,7 +375,12 @@ proc run_clicked {} {
         foreach k {BKGRATE_TIMEBIN FLTRATE_TIMEBIN LC_TIMEBIN PSFENERGY} {
             if {![string is double -strict $v($i,$k)] || $v($i,$k) <= 0} { problem "$L: $k must be a positive number." }
         }
-        if {![string is double -strict $v($i,THRESHOLD)]} { problem "$L: THRESHOLD must be a number." }
+        if {$v($i,THRESHOLD) ne "auto" && (![string is double -strict $v($i,THRESHOLD)] || $v($i,THRESHOLD) <= 0)} {
+            problem "$L: THRESHOLD must be auto or a positive number."
+        }
+        if {$v($i,THRESHOLD) eq "auto" && [string first {$THRESHOLD} $v($i,GTI_EXPR)] < 0} {
+            problem "$L: THRESHOLD is auto, but the GTI expression does not use \$THRESHOLD."
+        }
         foreach s {SRC BKG} {
             foreach k {BINSIZE CHMIN CHMAX} {
                 if {![string is integer -strict $v($i,${s}_$k)] || $v($i,${s}_$k) < 0} { problem "$L: ${s}_$k must be a whole number." }

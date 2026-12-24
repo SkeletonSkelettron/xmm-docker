@@ -16,7 +16,7 @@ conf=$data/epic_spec.conf
 names=sasvers_@.read   # @ = the ObsID (folder name)
 for p in pn mos1 mos1u mos2 mos2u; do
     for n in evt bkgrate bkggti flt_evt bkgrate_flt src_lc bkg_lc lc_corr spec bkg_spec; do names+=" ${p}_${n}_@.fits"; done
-    names+=" ${p}_@.rmf ${p}_@.arf ${p}_@.ds"
+    names+=" ${p}_threshold_@.txt ${p}_@.rmf ${p}_@.arf ${p}_@.ds"
 done
 
 obs=("$@")

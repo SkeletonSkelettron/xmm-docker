@@ -6,8 +6,10 @@
 #   lc       background-subtracted, corrected light curve (<prefix>_lc_corr_<obsid>.fits), where one was made
 #   spec     grouped spectrum (<prefix>_<obsid>.ds) minus background, with the scaled background, counts/s/keV
 # PNGs go to DATADIR/epic_products/<prefix>_{bkgrate,lc,spec}_<obsid>.png, and DATADIR/epic_products.html shows
-# them all (images embedded, so the page can be opened or sent on its own). THRESHOLD and LC_TIMEBIN per
-# instrument come from DATADIR/epic_spec.conf. Needs HEASoft (ftlist) and gracebat.
+# them all (images embedded, so the page can be opened or sent on its own). THRESHOLD is the value that
+# epic_spec.sh used (<prefix>_threshold_<obsid>.txt), or for older products the one in DATADIR/epic_spec.conf;
+# LC_TIMEBIN comes from epic_spec.conf. Exposures with less than half of the bins kept are marked in the table.
+# Needs HEASoft (ftlist) and gracebat.
 # The spectrum is what XSPEC's "plot ldata" shows: groups from GROUPING, channels with QUALITY!=0 dropped,
 # energies from the RMF EBOUNDS, background scaled by BACKSCAL and EXPOSURE; only bins with a positive
 # net rate can be drawn on the log axis. Light-curve time is from the start of the background curve.
@@ -57,17 +59,21 @@ for o in "${obs[@]}"; do
         [ -e "$d/${p}_$o.ds" ] || continue
         i=${p%u}
         printf '%s %s ' "$o" "$p"
-        thr=$(par "$i" THRESHOLD 0.4); dt=$(par "$i" LC_TIMEBIN '?')
+        how=; thr=$(par "$i" THRESHOLD 0.4); dt=$(par "$i" LC_TIMEBIN '?')
+        [ -s "$d/${p}_threshold_$o.txt" ] && read -r thr how < "$d/${p}_threshold_$o.txt"
+        [[ $thr =~ ^[0-9.]+$ ]] || thr=   # "auto" in the form, but this older product does not say what it used
+        [ "$how" = auto ] && how=' (auto)' || how=
         mode=$(key "$d/${p}_evt_$o.fits[EVENTS]" SUBMODE)
 
         #------- Background rate with the threshold, and the corrected light curve -------
         tab "$d/${p}_bkgrate_$o.fits[RATE]" TIME,RATE | awk 'NR == 1 {print $1 > "/dev/stderr"} $2 ~ /^-?[0-9.]/ {print $1, $2}' 2> "$out/.t0" > "$out/.bkg_raw"
         t0=$(cat "$out/.t0")
         awk -v t0="$t0" '{printf "%.4f %s\n", ($1 - t0) / 1000, $2}' "$out/.bkg_raw" > "$out/${p}_bkgrate_$o.dat"
-        read -r nb nkeep tmax <<< "$(awk -v thr="$thr" '{n++; if ($2 <= thr) k++; t = $1} END {print n, k + 0, t}' "$out/${p}_bkgrate_$o.dat")"
-        printf '0 %s\n%s %s\n' "$thr" "$tmax" "$thr" > "$out/${p}_thr_$o.dat"
+        read -r nb nkeep tmax <<< "$(awk -v thr="$thr" '{n++; if ($2 <= thr + 0) k++; t = $1} END {print n, thr == "" ? "?" : k + 0, t}' "$out/${p}_bkgrate_$o.dat")"
+        if [ -n "$thr" ]; then printf '0 %s\n%s %s\n' "$thr" "$tmax" "$thr"; else echo '0 0'; fi > "$out/${p}_thr_$o.dat"
+        shown=$([ -n "$thr" ] && printf '%.4g' "$thr" || echo '?')$how
         plot "$out/${p}_bkgrate_$o.png" "title \"$o $p  high-energy background rate\"
-subtitle \"red: THRESHOLD $thr counts/s; $nkeep of $nb bins kept\"
+subtitle \"red: THRESHOLD $shown counts/s; $nkeep of $nb bins kept\"
 xaxis label \"Time (ks)\"
 yaxis label \"Rate (counts/s)\"
 s1 line color 2
@@ -134,7 +140,8 @@ autoscale
 world xmin 0.15
 world xmax 12" xydxdy "$out/${p}_spec_$o.dat" xydxdy "$out/${p}_bkgspec_$o.dat" || echo -n "(spectrum plot failed) "
 
-        rows+="$o|$p|$mode|$sks|$net|$nkeep/$nb|$thr|$mean"$'\n'
+        warn=; [ "$nkeep" != '?' ] && [ $((2 * nkeep)) -lt "$nb" ] && warn=' ⚠'
+        rows+="$o|$p|$mode|$sks|$net|$nkeep/$nb$warn|$shown|$mean"$'\n'
         echo "ok"
     done
 done
@@ -169,6 +176,7 @@ EOF
         [ -n "$o" ] && printf '<tr><td><a href="#o%s">%s</a></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n' "$o" "$o" "$p" "$m" "$e" "$n" "$k" "$t" "$r"
     done <<< "$rows"
     echo '</table></div>'
+    grep -q '⚠' <<< "$rows" && echo '<p class="meta">⚠ less than half of the background bins were kept: look at the first plot of that exposure.</p>'
     prev=
     while IFS='|' read -r o p m _; do
         [ -n "$o" ] || continue

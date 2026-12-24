@@ -11,12 +11,15 @@
 # <prefix>_<obsid>.rmf/.arf, the grouped spectrum <prefix>_<obsid>.ds, and sasvers_<obsid>.read per folder.
 # In expressions and region file names, $OBSID, $PREFIX, $SRCREG/$BKGREG (circle from the region file),
 # $EBAND, $LC_EBAND and $THRESHOLD are replaced by their values. Plots (dsplot) wait until closed.
+# THRESHOLD=auto: auto_threshold.sh picks it for each exposure from its own background curve. The value used is
+# kept in <prefix>_threshold_<obsid>.txt ("VALUE auto" or "VALUE manual").
 # JOBS=N in CONFIG (default 1) processes N folders at the same time; the SAS tasks are single-threaded, so
 # this is what makes a big run faster. With N > 1 the terminal shows one line per task and the full output
 # goes only to the logs.
 # LOGDIR/status.txt: "<obsid> <prefix> <task> rc=N | last line" per task, "<obsid> <prefix> DONE|FAILED" per
 # exposure, "<obsid> FOLDER_DONE|FOLDER_FAILED" per folder, ALL_FINISHED at the end; LOGDIR/<obsid>.log.
 set -o pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 conf=$1 logdir=$2; shift 2
 keys=" SRCREGFILE BKGREGFILE EBAND EVENT_PATTERN WITH_U U_PATTERN
@@ -61,7 +64,7 @@ expand() {  # an expression with its $NAME placeholders replaced (quoted replace
     e=${e//'$BKGREG'/"$BKGREG"}
     e=${e//'$LC_EBAND'/"$LC_EBAND_X"}
     e=${e//'$EBAND'/"$EBAND"}
-    e=${e//'$THRESHOLD'/"$THRESHOLD"}
+    e=${e//'$THRESHOLD'/"$THR"}
     printf '%s' "$e"
 }
 
@@ -85,6 +88,8 @@ run() {  # run CMD ARGS... -- prints the command like a prompt, runs it, records
     rm -f "$last"
     return "$rc"
 }
+
+auto_threshold() { bash "$here/auto_threshold.sh" "$@"; }   # as a function, so logs and status show its name
 
 plot() {  # plot TABLE -- dsplot RATE vs TIME; dsplot returns only when its xmgrace window is closed
     say "\e[1;33mplot open; the run goes on when it is closed\e[0m"
@@ -111,6 +116,18 @@ exposure() {  # exposure EVENTFILE -- all steps for one event list, products nam
         maketimecolumn=yes timebinsize="$BKGRATE_TIMEBIN" makeratecolumn=yes \
         expression="$(expand "$BKGRATE_EXPR")" || return
     if [ "$BKGRATE_PLOT" = yes ]; then plot "${p}_bkgrate$o.fits" || return; fi
+
+    #------- THRESHOLD: a number, or chosen from this exposure's background curve -----
+    THR=$THRESHOLD   # not THRESHOLD itself: a U exposure after this one needs its own auto value
+    rm -f "${p}_threshold$o.txt"
+    if [ "$THRESHOLD" = auto ]; then
+        run auto_threshold "${p}_bkgrate$o.fits" "$BKGRATE_TIMEBIN" "${p}_threshold$o.txt" || return
+        read -r THR _ < "${p}_threshold$o.txt"
+        [ -n "$THR" ] || { echo "$obs $pre no THRESHOLD from auto_threshold" | tee -a "$status"; return 1; }
+        [ "$JOBS" -gt 1 ] && printf '%s %-5s THRESHOLD=%s (auto)\n' "$obs" "$pre" "$THR"
+    else
+        echo "$THRESHOLD manual" > "${p}_threshold$o.txt"
+    fi
 
     #------- Generate GTI ------------------------------------------------------------
     run tabgtigen table="${p}_bkgrate$o.fits" expression="$(expand "$GTI_EXPR")" gtiset="${p}_bkggti$o.fits" || return
