@@ -8,7 +8,12 @@
 # PNGs go to DATADIR/epic_products/<prefix>_{bkgrate,lc,spec}_<obsid>.png, and DATADIR/epic_products.html shows
 # them all (images embedded, so the page can be opened or sent on its own). THRESHOLD is the value that
 # epic_spec.sh used (<prefix>_threshold_<obsid>.txt), or for older products the one in DATADIR/epic_spec.conf;
-# LC_TIMEBIN comes from epic_spec.conf. Exposures with less than half of the bins kept are marked in the table.
+# the light-curve bin is TIMEDEL of the curve. Exposures with less than half of the bins kept are marked in the table.
+# Light-curve bins with less than a fifth of the best bin's exposure (FRACEXP) are not drawn: they hold a few counts
+# at most and their errors mean nothing. The FITS file keeps them.
+# Pile-up: the count rate in the src circle (0.2-12 keV, background included) as a percentage of the limit for a point
+# source in that mode (XMM-Newton Users Handbook, Table 3). Above a third it is marked; the margin also covers the
+# source photons outside the circle and brighter times. It is a warning only, nothing is changed.
 # Needs HEASoft (ftlist) and gracebat.
 # The spectrum is what XSPEC's "plot ldata" shows: groups from GROUPING, channels with QUALITY!=0 dropped,
 # energies from the RMF EBOUNDS, background scaled by BACKSCAL and EXPOSURE; only bins with a positive
@@ -27,6 +32,15 @@ if [ ${#obs[@]} -eq 0 ]; then for d in "$data"/[0-9]*/; do obs+=("$(basename "$d
 
 key() { ftlist "$1" K < /dev/null | awk -v k="$2" '{n = substr($0, 1, 8); gsub(/ /, "", n)} n == k {sub(/^[^=]*= */, ""); sub(/ *\/.*/, ""); gsub(/[\x27 ]/, ""); print; exit}'; }
 tab() { ftlist "$1" T columns="$2" rownum=no colheader=no < /dev/null; }
+
+pile_limit() {  # pile_limit PREFIX SUBMODE -- counts/s, or nothing for an unknown mode
+    case $1:$2 in
+        pn:PrimeFullWindow) echo 2 ;; pn:PrimeFullWindowExtended) echo 0.7 ;; pn:PrimeLargeWindow) echo 3 ;;
+        pn:PrimeSmallWindow) echo 25 ;; pn:FastTiming) echo 800 ;; pn:FastBurst) echo 60000 ;;
+        mos*:PrimeFullWindow) echo 0.5 ;; mos*:PrimePartialW[35]) echo 1.5 ;; mos*:PrimePartialW[24]) echo 4.5 ;;
+        mos*:FastUncompressed) echo 100 ;;
+    esac
+}
 
 style='page size 720, 400
 view 0.13, 0.14, 1.75, 0.86
@@ -59,7 +73,7 @@ for o in "${obs[@]}"; do
         [ -e "$d/${p}_$o.ds" ] || continue
         i=${p%u}
         printf '%s %s ' "$o" "$p"
-        how=; thr=$(par "$i" THRESHOLD 0.4); dt=$(par "$i" LC_TIMEBIN '?')
+        how=; thr=$(par "$i" THRESHOLD 0.4)
         [ -s "$d/${p}_threshold_$o.txt" ] && read -r thr how < "$d/${p}_threshold_$o.txt"
         [[ $thr =~ ^[0-9.]+$ ]] || thr=   # "auto" in the form, but this older product does not say what it used
         [ "$how" = auto ] && how=' (auto)' || how=
@@ -80,16 +94,25 @@ s1 line color 2
 s1 line linewidth 1.5
 autoscale" xy "$out/${p}_bkgrate_$o.dat" xy "$out/${p}_thr_$o.dat" || echo -n "(bkg plot failed) "
 
-        mean=-
+        mean=- dt=-
         if [ -e "$d/${p}_lc_corr_$o.fits" ]; then
-            tab "$d/${p}_lc_corr_$o.fits[RATE]" TIME,RATE,ERROR |
-                awk -v t0="$t0" '$2 ~ /^-?[0-9.]/ && $3 ~ /^[0-9.]/ {printf "%.4f %s %s\n", ($1 - t0) / 1000, $2, $3}' > "$out/${p}_lc_$o.dat"
-            read -r nlc mean <<< "$(awk '{n++; s += $2} END {printf "%d %.4f\n", n, n ? s / n : 0}' "$out/${p}_lc_$o.dat")"
+            dt=$(key "$d/${p}_lc_corr_$o.fits[RATE]" TIMEDEL); dt=$(awk -v x="$dt" 'BEGIN {printf "%g", x}')
+            tab "$d/${p}_lc_corr_$o.fits[RATE]" TIME,RATE,ERROR,FRACEXP > "$out/.lc_raw"
+            read -r nfew mean <<< "$(awk -v t0="$t0" -v f="$out/${p}_lc_$o.dat" '
+                NR == FNR {if ($4 + 0 > m) m = $4 + 0; next}
+                FNR == 1 {printf "" > f}
+                $2 ~ /^-?[0-9.]/ && $3 ~ /^[0-9.]/ {w += $4; s += $2 * $4; if ($4 + 0 < 0.2 * m) few++; else printf "%.4f %s %s\n", ($1 - t0) / 1000, $2, $3 > f}
+                END {printf "%d %.4f\n", few, w ? s / w : 0}' "$out/.lc_raw" "$out/.lc_raw")"   # mean weighted by exposure
+            nlc=$(grep -c . "$out/${p}_lc_$o.dat")
+            # axes from the points and their errors: autoscale cuts long error bars and leaves half of the time axis empty
+            world=$(awk -v t="$tmax" '{a = $2 - $3; b = $2 + $3; if (NR == 1 || a < lo) lo = a; if (NR == 1 || b > hi) hi = b; if ($1 < x0) x0 = $1; if ($1 > t) t = $1}
+                END {if (NR && hi > lo) {m = (hi - lo) / 20; printf "world xmin %g\nworld xmax %g\nworld ymin %g\nworld ymax %g", x0 - t / 50, t * 1.02, lo - m, hi + m}}' "$out/${p}_lc_$o.dat")
             plot "$out/${p}_lc_$o.png" "title \"$o $p  corrected source light curve\"
-subtitle \"$nlc bins of $dt s, mean $mean counts/s\"
+subtitle \"$nlc bins of $dt s, mean $mean counts/s$([ "$nfew" -gt 0 ] && echo "; $nfew with too little exposure not drawn")\"
 xaxis label \"Time (ks)\"
 yaxis label \"Net rate (counts/s)\"
-autoscale" xydy "$out/${p}_lc_$o.dat" || echo -n "(lc plot failed) "
+autoscale
+$world" xydy "$out/${p}_lc_$o.dat" || echo -n "(lc plot failed) "
         else
             rm -f "$out/${p}_lc_$o.png" "$out/${p}_lc_$o.dat"
         fi
@@ -119,8 +142,10 @@ autoscale" xydy "$out/${p}_lc_$o.dat" || echo -n "(lc plot failed) "
                 if (!open) {open = 1; S = 0; B = 0; e0 = lo[ch]}
                 S += $2; B += bk[ch]; e1 = hi[ch]; tot += $2; totb += bk[ch]
             }
-            END {flush(); printf "%d %d %.1f %.1f\n", ng, np, tot - totb * k, se / 1000}' "$out/.ebounds" "$out/.bkgspec" - > "$out/.specinfo"
-        read -r ng np net sks < "$out/.specinfo"
+            END {flush(); printf "%d %d %.1f %.1f %.6g\n", ng, np, tot - totb * k, se / 1000, tot / se}' "$out/.ebounds" "$out/.bkgspec" - > "$out/.specinfo"
+        read -r ng np net sks crate < "$out/.specinfo"
+        lim=$(pile_limit "$p" "$mode")
+        pile=$([ -n "$lim" ] && awk -v r="$crate" -v l="$lim" 'BEGIN {x = 100 * r / l; printf (x < 1 ? "%.2f%%" : x < 10 ? "%.1f%%" : "%.0f%%"), x; if (3 * r > l) printf " ⚠"}' || echo '?')
         plot "$out/${p}_spec_$o.png" "title \"$o $p  spectrum (${p}_$o.ds), background subtracted\"
 subtitle \"black: source - background ($np of $ng groups > 0); red: scaled background\"
 xaxes scale Logarithmic
@@ -141,11 +166,11 @@ world xmin 0.15
 world xmax 12" xydxdy "$out/${p}_spec_$o.dat" xydxdy "$out/${p}_bkgspec_$o.dat" || echo -n "(spectrum plot failed) "
 
         warn=; [ "$nkeep" != '?' ] && [ $((2 * nkeep)) -lt "$nb" ] && warn=' ⚠'
-        rows+="$o|$p|$mode|$sks|$net|$nkeep/$nb$warn|$shown|$mean"$'\n'
+        rows+="$o|$p|$mode|$sks|$net|$nkeep/$nb$warn|$shown|$dt|$mean|$pile"$'\n'
         echo "ok"
     done
 done
-rm -f "$out"/.t0 "$out"/.bkg_raw "$out"/.ebounds "$out"/.bkgspec "$out"/.specinfo "$out"/.plot.par
+rm -f "$out"/.t0 "$out"/.bkg_raw "$out"/.ebounds "$out"/.bkgspec "$out"/.specinfo "$out"/.lc_raw "$out"/.plot.par
 [ -n "$rows" ] || { echo "no grouped spectra (<prefix>_<obsid>.ds) found" >&2; exit 1; }
 
 #------- One page with everything ------------------------------------------------------
@@ -171,12 +196,13 @@ section h2 { font-size: 15px; margin: 0 0 8px; } h3 { color: var(--muted); font-
 <h1>EPIC light curves and spectra</h1>
 EOF
     printf '<p class="meta">%s · %d observations · from epic_spec.sh products (spectrum 0.15–12 keV)</p>\n' "$(date '+%Y-%m-%d %H:%M')" "$nobs"
-    echo '<div class="wrap"><table><tr><th>ObsID</th><th>exposure</th><th>mode</th><th>exposure (ks)</th><th>net counts</th><th>bkg bins kept</th><th>THRESHOLD</th><th>mean net rate (counts/s)</th></tr>'
-    while IFS='|' read -r o p m e n k t r; do
-        [ -n "$o" ] && printf '<tr><td><a href="#o%s">%s</a></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n' "$o" "$o" "$p" "$m" "$e" "$n" "$k" "$t" "$r"
+    echo '<div class="wrap"><table><tr><th>ObsID</th><th>exposure</th><th>mode</th><th>exposure (ks)</th><th>net counts</th><th>bkg bins kept</th><th>THRESHOLD</th><th>light-curve bin (s)</th><th>mean net rate (counts/s)</th><th>rate / pile-up limit</th></tr>'
+    while IFS='|' read -r o p m e n k t b r l; do
+        [ -n "$o" ] && printf '<tr><td><a href="#o%s">%s</a></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n' "$o" "$o" "$p" "$m" "$e" "$n" "$k" "$t" "$b" "$r" "$l"
     done <<< "$rows"
     echo '</table></div>'
-    grep -q '⚠' <<< "$rows" && echo '<p class="meta">⚠ less than half of the background bins were kept: look at the first plot of that exposure.</p>'
+    cut -d'|' -f6 <<< "$rows" | grep -q '⚠' && echo '<p class="meta">⚠ in "bkg bins kept": less than half of the background bins were kept: look at the first plot of that exposure.</p>'
+    cut -d'|' -f10 <<< "$rows" | grep -q '⚠' && echo '<p class="meta">⚠ in "rate / pile-up limit": the count rate is above a third of the limit for this mode (XMM-Newton Users Handbook, Table 3), so the spectrum may be distorted by pile-up. Check it with the SAS task epatplot.</p>'
     prev=
     while IFS='|' read -r o p m _; do
         [ -n "$o" ] || continue

@@ -2,7 +2,7 @@
 # Usage: trash_outputs.sh [--move] [--any-age] DATADIR [OBSID...]
 # Lists the files epic_spec.sh writes in the given observation folders (default: all [0-9]* folders): for every
 # exposure prefix (pn, mos1, mos1u, mos2, mos2u) <prefix>_evt_<obsid>.fits ... <prefix>_<obsid>.ds, and
-# sasvers_<obsid>.read; only those newer than DATADIR/epic_spec.conf, i.e. made by the last run (--any-age: from
+# sasvers_<obsid>.read, lc_timebin_<obsid>.txt; only those newer than DATADIR/epic_spec.conf, i.e. made by the last run (--any-age: from
 # any run). Region files and SAS products are never touched.
 # --move sends them to the desktop trash (gio, kioclient5 or trash-put), never rm. Ask the user first.
 move=no age=new
@@ -13,7 +13,7 @@ done
 data=$(cd "${1:?usage: trash_outputs.sh [--move] [--any-age] DATADIR [OBSID...]}" && pwd); shift
 conf=$data/epic_spec.conf
 [ "$age" = any ] || [ -e "$conf" ] || { echo "$conf missing; use --any-age" >&2; exit 1; }
-names=sasvers_@.read   # @ = the ObsID (folder name)
+names="sasvers_@.read lc_timebin_@.txt"   # @ = the ObsID (folder name)
 for p in pn mos1 mos1u mos2 mos2u; do
     for n in evt bkgrate bkggti flt_evt bkgrate_flt src_lc bkg_lc lc_corr spec bkg_spec; do names+=" ${p}_${n}_@.fits"; done
     names+=" ${p}_threshold_@.txt ${p}_@.rmf ${p}_@.arf ${p}_@.ds"

@@ -13,6 +13,10 @@
 # $EBAND, $LC_EBAND and $THRESHOLD are replaced by their values. Plots (dsplot) wait until closed.
 # THRESHOLD=auto: auto_threshold.sh picks it for each exposure from its own background curve. The value used is
 # kept in <prefix>_threshold_<obsid>.txt ("VALUE auto" or "VALUE manual").
+# LC_TIMEBIN=auto: auto_timebin.sh picks the bin from the first exposure of the folder that makes a light curve (pn
+# if it is ticked), and every other camera on auto takes the same bin, so the curves can be compared bin by bin. If
+# pn is not in this run but made its light curve earlier, its bin is taken. lc_timebin_<obsid>.txt keeps
+# "BIN auto|manual PREFIX T0". All bins of a folder start on one grid, T0 + n * bin, also with typed numbers.
 # JOBS=N in CONFIG (default 1) processes N folders at the same time; the SAS tasks are single-threaded, so
 # this is what makes a big run faster. With N > 1 the terminal shows one line per task and the full output
 # goes only to the logs.
@@ -90,6 +94,37 @@ run() {  # run CMD ARGS... -- prints the command like a prompt, runs it, records
 }
 
 auto_threshold() { bash "$here/auto_threshold.sh" "$@"; }   # as a function, so logs and status show its name
+auto_timebin() { bash "$here/auto_timebin.sh" "$@"; }
+
+key() {  # key FILE[EXT] NAME -- one FITS header value
+    (. "$here/ftenv.sh"; ftlist "$1" K include="$2" < /dev/null) |
+        awk -v k="$2" '{n = substr($0, 1, 8); gsub(/ /, "", n)} n == k {sub(/^[^=]*= */, ""); sub(/ *\/.*/, ""); print; exit}'
+}
+
+lc_timebin() {  # the bin (TB) and time range (TMIN, TMAX) of this exposure's light curves; see LC_TIMEBIN=auto above
+    local evt=${p}_flt_evt$o.fits rec=lc_timebin$o.txt c=.lc_counts_$p$o t0 t1 how=auto
+    t0=$(key "$evt[EVENTS]" TSTART) t1=$(key "$evt[EVENTS]" TSTOP)
+    [ -n "$t0" ] && [ -n "$t1" ] || { echo "$obs $pre no TSTART/TSTOP in $evt" | tee -a "$status"; return 1; }
+    if [ "$LC_TIMEBIN" != auto ]; then
+        TB=$LC_TIMEBIN how=manual
+    elif [ -n "$LCBIN" ]; then
+        TB=$LCBIN
+    else
+        for r in src bkg; do
+            [ $r = src ] && e=$LC_SRC_EXPR || e=$LC_BKG_EXPR
+            run evselect table="$evt:EVENTS" energycolumn="$LC_ENERGYCOL" withrateset=yes rateset="${c}_$r.fits" \
+                timecolumn=TIME timebinsize=100 maketimecolumn=yes makeratecolumn=no expression="$(expand "$e")" || return
+        done
+        run auto_timebin "${c}_src.fits" "${c}_bkg.fits" "$AREARATIO" "$evt" "$c.txt" || return
+        read -r TB < "$c.txt"; rm -f "${c}_src.fits" "${c}_bkg.fits" "$c.txt"
+    fi
+    if [ -z "$LCBIN" ]; then LCBIN=$TB LCT0=$t0; echo "$TB $how $p $t0" > "$rec"; fi
+    read -r TMIN TMAX <<< "$(awk -v z="$LCT0" -v a="$t0" -v b="$t1" -v d="$TB" 'function flo(x) {return (x < int(x)) ? int(x) - 1 : int(x)}
+        BEGIN {printf "%.6f %.6f\n", z + flo((a - z) / d + 1e-6) * d, z - flo((z - b) / d + 1e-6) * d}')"
+    say "light curve bin $TB s ($how), bins start at $LCT0 + n * $TB s"
+    [ "$JOBS" -gt 1 ] && printf '%s %-5s LC_TIMEBIN=%s (%s)\n' "$obs" "$pre" "$TB" "$how"
+    return 0
+}
 
 plot() {  # plot TABLE -- dsplot RATE vs TIME; dsplot returns only when its xmgrace window is closed
     say "\e[1;33mplot open; the run goes on when it is closed\e[0m"
@@ -97,7 +132,7 @@ plot() {  # plot TABLE -- dsplot RATE vs TIME; dsplot returns only when its xmgr
 }
 
 exposure() {  # exposure EVENTFILE -- all steps for one event list, products named $pre_..._$obs; stops at the first failure
-    local f coord o=_$obs p=$pre
+    local f coord o=_$obs p=$pre r e TB TMIN TMAX AREARATIO rad=()
     say "\n\e[1;33m----- $obs $pre: $1 -----\e[0m"
 
     #------- Source and background circles from the region files (physical X,Y) -------
@@ -106,7 +141,9 @@ exposure() {  # exposure EVENTFILE -- all steps for one event list, products nam
         coord=$(awk 'BEGIN{FS = "("};/circle/{print $2; exit}' "$f" 2>/dev/null | awk 'BEGIN{FS = ")"};{print $1}')
         [ -n "$coord" ] || { echo "$obs $pre no circle in $f" | tee -a "$status"; return 1; }
         printf -v "${r}REG" '((X,Y) in circle(%s))' "$coord"
+        rad+=("${coord##*,}")
     done
+    AREARATIO=$(awk -v s="${rad[0]}" -v b="${rad[1]}" 'BEGIN {printf "%.6f", (s / b)^2}')
     LC_EBAND_X=${LC_EBAND//'$EBAND'/"$EBAND"}
 
     run cp -f "$1" "${p}_evt$o.fits" || return
@@ -144,11 +181,14 @@ exposure() {  # exposure EVENTFILE -- all steps for one event list, products nam
 
     #------- Source and background light curves (pn script; off by default for MOS) ---
     if [ "$LC_MAKE" = yes ]; then
+        lc_timebin || return
         run evselect table="${p}_flt_evt$o.fits:EVENTS" energycolumn="$LC_ENERGYCOL" \
-            withrateset=yes rateset="${p}_src_lc$o.fits" timecolumn=TIME timebinsize="$LC_TIMEBIN" \
+            withrateset=yes rateset="${p}_src_lc$o.fits" timecolumn=TIME timebinsize="$TB" \
+            withtimeranges=yes timemin="$TMIN" timemax="$TMAX" \
             maketimecolumn=yes makeratecolumn=yes expression="$(expand "$LC_SRC_EXPR")" || return
         run evselect table="${p}_flt_evt$o.fits:EVENTS" energycolumn="$LC_ENERGYCOL" \
-            withrateset=yes rateset="${p}_bkg_lc$o.fits" timecolumn=TIME timebinsize="$LC_TIMEBIN" \
+            withrateset=yes rateset="${p}_bkg_lc$o.fits" timecolumn=TIME timebinsize="$TB" \
+            withtimeranges=yes timemin="$TMIN" timemax="$TMAX" \
             maketimecolumn=yes makeratecolumn=yes expression="$(expand "$LC_BKG_EXPR")" || return
         run epiclccorr srctslist="${p}_src_lc$o.fits" eventlist="${p}_flt_evt$o.fits" \
             outset="${p}_lc_corr$o.fits" withbkgset=yes bkgtslist="${p}_bkg_lc$o.fits" \
@@ -193,13 +233,18 @@ exposure() {  # exposure EVENTFILE -- all steps for one event list, products nam
 }
 
 folder() {  # every ticked instrument (and U exposure) of the current folder; returns 1 if any failed
-    local sum ev bad=0 i
+    local sum ev bad=0 i b how t
     sum=( *SUM.SAS )
     [ ${#sum[@]} -eq 1 ] || { echo "$obs expected exactly one *SUM.SAS" | tee -a "$status"; return 1; }
     export SAS_CCF=$PWD/ccf.cif SAS_ODF=$PWD/${sum[0]}
     say "export SAS_CCF=$SAS_CCF\nexport SAS_ODF=$SAS_ODF"
     say "TARGET=$TARGET OBSID=$(grep '/ Observation Identifier' < "${sum[0]}" | awk '{print $1}')"
     sasversion > "sasvers_$obs.read" || return 1
+    LCBIN= LCT0=   # light-curve bin and start time shared by the cameras of this folder; from an earlier pn run if pn is not in this one
+    if [[ " $INSTRUMENTS " != *" pn "* ]] && [ -e "pn_lc_corr_$obs.fits" ] && [ -s "lc_timebin_$obs.txt" ]; then
+        read -r b how i t < "lc_timebin_$obs.txt"
+        [ "$i" = pn ] && [ -n "$t" ] && LCBIN=$b LCT0=$t && say "light-curve bin $b s from the earlier pn light curve"
+    fi
     for i in $INSTRUMENTS; do
         use "$i"
         ev=( $EVENT_PATTERN )

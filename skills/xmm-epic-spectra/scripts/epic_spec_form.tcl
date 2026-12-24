@@ -4,7 +4,8 @@
 # spmos1.sas, spmos2.sas). Opens with the values saved in CONFIG (or the defaults below) and no observation
 # ticked. Run checks the values of the ticked instruments, writes CONFIG (TARGET=, INSTRUMENTS=, FOLDERS=,
 # <inst>.<KEY>=VALUE) and exits 0; Cancel or closing the window exits 1.
-# THRESHOLD is "auto" (chosen per exposure by auto_threshold.sh) or a number.
+# THRESHOLD is "auto" (chosen per exposure by auto_threshold.sh) or a number; LC_TIMEBIN is "auto" (chosen per
+# observation by auto_timebin.sh, the same for all cameras) or a number.
 # EPIC_FORM_AUTORUN=1 presses Run right away (for testing).
 package require Tk
 
@@ -33,8 +34,8 @@ set mos {
     FLTRATE_PLOT     no
     LC_MAKE          yes
     LC_ENERGYCOL     PI
-    LC_TIMEBIN       100
-    LC_EBAND         {$EBAND}
+    LC_TIMEBIN       auto
+    LC_EBAND         {(PI in [200:2000])}
     LC_SRC_EXPR      {#XMMEA_EM && (FLAG==0) && (PATTERN<=12) && $SRCREG && $LC_EBAND}
     LC_BKG_EXPR      {#XMMEA_EM && (FLAG==0) && (PATTERN<=12) && $BKGREG && $LC_EBAND}
     LC_ABSCORR       yes
@@ -75,8 +76,8 @@ set defaults(pn) {
     FLTRATE_PLOT     no
     LC_MAKE          yes
     LC_ENERGYCOL     PI
-    LC_TIMEBIN       100
-    LC_EBAND         {$EBAND}
+    LC_TIMEBIN       auto
+    LC_EBAND         {(PI in [200:2000])}
     LC_SRC_EXPR      {#XMMEA_EP && (FLAG==0) && (PATTERN<=4) && $SRCREG && $LC_EBAND}
     LC_BKG_EXPR      {#XMMEA_EP && (FLAG==0) && (PATTERN<=4) && $BKGREG && $LC_EBAND}
     LC_ABSCORR       yes
@@ -295,9 +296,9 @@ foreach i $insts {
          The pn script makes them; spmos1/2.sas do not, but the user wants them for MOS too (on by default)."]
     check $f $i "Make light curves" LC_MAKE
     choice $f $i "energycolumn" LC_ENERGYCOL {PI PHA} "SAS default: PHA"
-    field $f $i "timebinsize" LC_TIMEBIN "s;  SAS default: 1"
+    combo $f $i "timebinsize" LC_TIMEBIN {auto 100} "auto = at least 20 net counts per bin in pn, the same bin for all cameras;  or a number in s"
     field $f $i "Light-curve band (\$LC_EBAND)" LC_EBAND "" 1
-    note $f "\$EBAND here means the same band as in General"
+    note $f "0.2-2 keV suits soft sources; raise it for a hard one.  \$EBAND here means the same band as in General"
     field $f $i "source expression" LC_SRC_EXPR "" 1
     field $f $i "background expression" LC_BKG_EXPR "" 1
     check $f $i "applyabsolutecorrections (epiclccorr)" LC_ABSCORR
@@ -374,7 +375,8 @@ proc run_clicked {} {
             foreach k {LC_EBAND LC_SRC_EXPR LC_BKG_EXPR} { if {$v($i,$k) eq ""} { problem "$L: $k is empty." } }
         }
         foreach k {BKGRATE_TIMEBIN FLTRATE_TIMEBIN LC_TIMEBIN PSFENERGY} {
-            if {![string is double -strict $v($i,$k)] || $v($i,$k) <= 0} { problem "$L: $k must be a positive number." }
+            if {$k eq "LC_TIMEBIN" && $v($i,$k) eq "auto"} continue
+            if {![string is double -strict $v($i,$k)] || $v($i,$k) <= 0} { problem "$L: $k must be [expr {$k eq "LC_TIMEBIN" ? "auto or " : ""}]a positive number." }
         }
         if {$v($i,THRESHOLD) ne "auto" && (![string is double -strict $v($i,THRESHOLD)] || $v($i,THRESHOLD) <= 0)} {
             problem "$L: THRESHOLD must be auto or a positive number."

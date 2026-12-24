@@ -24,12 +24,15 @@ Events used everywhere: `FLAG==0`, `PI` 200–10000, `PATTERN<=4` (pn) / `<=12` 
 | bkg_dens_ratio | bkg density / CCD typical density (rough; unreliable in small windows) |
 | hot_fap, hot_ncell | false-alarm probability of the brightest 10″ cell in bkg (Poisson, × cells); number of cells |
 | src_cen_off_as | offset of the event centroid from the src circle centre |
+| d_rawx, d_rawy | mean RAWX/RAWY of the bkg events minus those of the src events, in pixels. For pn, `d_rawy` should be near 0 and `d_rawx` larger than both radii; for MOS they have no meaning for the choice |
 
 **coverage.sh**: `cov_frac` is the fraction of the circle on the active box of its CCD (CCD or readout window, from a linear sky→DET fit to that CCD's events). `min_edge_dist_as` is the distance from the centre to the nearest box edge.
 
-**auto_regions.sh**: `src_off_as` and `bkg_off_as` are the distances between automatic and hand-made centres. `dens_*` are bkg densities in cts/arcmin². `net_user` is the user's src with the user's bkg, `net_usrc_abkg` the user's src with the automatic bkg, and `net_auto` everything automatic. `bkg_p` is the Poisson p of the chosen bkg against the typical level, `bkg_fap` its hot-spot FAP, and `n_cand` the number of geometrically valid candidates. An unusual `n_cand` means the active box came out wrong; check for NULL X/Y events first.
+**auto_regions.sh**: `src_off_as` and `bkg_off_as` are the distances between automatic and hand-made centres. `dens_*` are bkg densities in cts/arcmin². `net_user` is the user's src with the user's bkg, `net_usrc_abkg` the user's src with the automatic bkg, and `net_auto` everything automatic. `bkg_p` is the Poisson p of the chosen bkg against the typical level, `bkg_fap` its hot-spot FAP, and `n_cand` the number of geometrically valid candidates. `d_rawx` and `d_rawy` are the offsets of the pn bkg centre from the src in pixels (`-` for MOS). An unusual `n_cand` means the active box came out wrong; check for NULL X/Y events first.
 
 ## Worked example: RX J0420.0-5022
+
+These are the hand-made regions. For pn, `auto_regions.sh` keeps their radii but no longer their direction: since 2026-12-24 the pn bkg goes to the RAWY of the src (SKILL.md, section 5).
 
 The data were 19 ObsIDs and 58 hand-made pairs. The groups were Full Frame (2002–2003, 2019) and Small Window (2010–2011).
 

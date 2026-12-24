@@ -18,7 +18,8 @@ This comes after the **xmm-sas-reduction** skill: each `<obsid>/` folder holds `
 - **The user's marking rules:**
   - the bkg is on the same CCD as the src, and inside the readout window in Small Window modes;
   - there is no other source (and not the target) in or right next to the bkg;
-  - the bkg is not too far from the src.
+  - the bkg is not too far from the src;
+  - for pn, the bkg is at the same RAWY as the src and in other columns. The user added this on 2026-12-24 as a general rule for every target, after ESA's advice (section 5).
 
 ## 1. Marking the regions (default: Claude marks, the user reviews)
 
@@ -31,7 +32,8 @@ bash SKILL/scripts/install_regions.sh SCRATCH/auto DATA    # copy into DATA/<obs
 
 - **Rules.** Without a rules file, `scripts/default_rules.tsv` is used: it is derived from this user's own regions of RX J0420.0-5022 (section 4 and references/analysis.md). For another person or target, ask whether to use these rules or to derive new ones from a few hand-marked observations first (`derive_rules.sh`, section 4).
 - **No overwriting.** `install_regions.sh` never overwrites an existing `.reg`, so hand-made regions always win. To replace one, the user removes it or saves over it in ds9.
-- **Check before showing.** Run `analyze_regions.sh` and `coverage.sh` (section 4) and report it in one line: every pair on the same CCD, `cov_frac` = 1 for every circle, no `hot_fap` < 0.01, src centroid offset small. Look at anything that fails before the user sees it.
+- **Regions from before 2026-12-24.** The pn bkg circles of RX J0420.0-5022 and PSR J0108-1431 were made without the RAWY rule: they lie 18–35 rows from the src, in its own columns. The user has not asked to replace them. Offer it when pn is going to be rerun anyway, and keep the old files under another name.
+- **Check before showing.** Run `analyze_regions.sh` and `coverage.sh` (section 4) and report it in one line: every pair on the same CCD, for pn `d_rawy` within about 3 pixels and `d_rawx` larger than both radii (4.1″ per pixel), `cov_frac` = 1 for every circle, no `hot_fap` < 0.01, src centroid offset small. Look at anything that fails before the user sees it.
 - **Missing circles.** If an exposure has no bkg (`n_cand` 0 in the compare file, so no `*_bkg_<obsid>.reg`), say so; don't invent one.
 
 ## 2. Showing them in ds9 (review)
@@ -104,6 +106,15 @@ references/analysis.md explains every column and lists the pattern found for RX 
 - if several places are equally close, the one farthest from the edge wins;
 - its counts show no significant excess over the CCD's typical level;
 - it has no 10″ hot spot.
+
+**The pn bkg** follows ESA's advice for point sources (XMM-SOC-CAL-TN-0018), so its row comes before its distance:
+- its centre is at the RAWY of the src, within 2 pixels. The pn low-energy noise changes with the distance from the readout edge. In the 14 Small Window observations of RX J0420, the old circles, 18 rows lower, had 25% too much background at 0.2–0.3 keV;
+- it shares no column with the src circle, because the src columns hold the out-of-time events;
+- its near edge is about 50″ from the src in every mode (centre distance BR + 50″): beyond most of the PSF, but no farther, because the low-energy noise also differs between columns. In PSR J0108-1431 the outer columns had about twice the 0.2–0.3 keV noise of those nearer the src;
+- 1.5 pixels stay free at the CCD edges, and the typical level comes from the same rows;
+- if no place in that row passes the tests, the nearest possible row is taken and the script prints a `WARN`. Tell the user.
+
+ESA has no such rule for MOS: the same CCD is enough.
 
 The choice is **geometric**. Never pick the bkg with the fewest counts: that selects downward fluctuations and biases the background low.
 

@@ -2,7 +2,8 @@
 # Usage: analyze_regions.sh DATADIR > regions.tsv
 # For every <inst>_src_<obsid>.reg / <inst>_bkg_<obsid>.reg pair (ds9 circles, physical coords) in DATADIR/<obsid>/:
 # CCD of src and bkg events, radii, separation, PA of bkg w.r.t. src, off-axis angles,
-# bkg density vs. the CCD's typical density, and the false-alarm probability of the brightest 10" cell in bkg.
+# bkg density vs. the CCD's typical density, the false-alarm probability of the brightest 10" cell in bkg, and
+# d_rawx/d_rawy, bkg minus src mean RAWX/RAWY in pixels (pn: d_rawy near 0 and |d_rawx| above both radii are wanted).
 # Events: FLAG==0, PI 200-10000, PATTERN<=4 (pn) / <=12 (MOS). 1 physical pixel = 0.05".
 . "$(dirname "$0")/ftenv.sh"
 data=$(cd "$1" && pwd)
@@ -11,7 +12,7 @@ tmp=$(mktemp -d)
 circle() { sed -n 's/^circle(\([^,]*\),\([^,]*\),\([^)]*\)).*/\1 \2 \3/p' "$1" | head -n 1; }
 key() { awk -v k="$1" '{n = substr($0, 1, 8); gsub(/ /, "", n)} n == k {sub(/^[^=]*= */, ""); sub(/ *\/.*/, ""); gsub(/[\x27 ]/, ""); print; exit}' "$tmp/hdr"; }
 
-printf 'obs\tinst\tevt\tmode\tsrc_ccd\tsrc_ccd_frac\tbkg_ccd\tbkg_ccd_frac\tbkg_nccd\tsrc_r_as\tbkg_r_as\tr_ratio\tdist_as\tdist_over_srcr\tpa_deg\toffax_src_am\toffax_bkg_am\tsrc_cnt\tbkg_cnt\tbkg_dens_ratio\thot_fap\thot_ncell\tsrc_cen_off_as\n'
+printf 'obs\tinst\tevt\tmode\tsrc_ccd\tsrc_ccd_frac\tbkg_ccd\tbkg_ccd_frac\tbkg_nccd\tsrc_r_as\tbkg_r_as\tr_ratio\tdist_as\tdist_over_srcr\tpa_deg\toffax_src_am\toffax_bkg_am\tsrc_cnt\tbkg_cnt\tbkg_dens_ratio\thot_fap\thot_ncell\tsrc_cen_off_as\td_rawx\td_rawy\n'
 
 for dir in "$data"/[0-9]*/; do
     obs=$(basename "$dir")
@@ -32,8 +33,8 @@ for dir in "$data"/[0-9]*/; do
         ftlist "$evt[EVENTS]" K < /dev/null > "$tmp/hdr"
         read -r sx sy sr <<< "$(circle "$src")"
         read -r bx by br <<< "$(circle "$bkg")"
-        ftlist "$evt[EVENTS][$filt && regfilter(\"$src\")]" T columns="X,Y,CCDNR" rownum=no colheader=no < /dev/null > "$tmp/src"
-        ftlist "$evt[EVENTS][$filt && regfilter(\"$bkg\")]" T columns="X,Y,CCDNR" rownum=no colheader=no < /dev/null > "$tmp/bkg"
+        ftlist "$evt[EVENTS][$filt && regfilter(\"$src\")]" T columns="X,Y,CCDNR,RAWX,RAWY" rownum=no colheader=no < /dev/null > "$tmp/src"
+        ftlist "$evt[EVENTS][$filt && regfilter(\"$bkg\")]" T columns="X,Y,CCDNR,RAWX,RAWY" rownum=no colheader=no < /dev/null > "$tmp/bkg"
         bccd=$(awk '{c[$3]++} END{for (k in c) if (c[k]>m) {m=c[k]; b=k}; print b+0}' "$tmp/bkg")
         ftlist "$evt[EVENTS][$filt && CCDNR==$bccd]" T columns="X,Y,CCDNR" rownum=no colheader=no < /dev/null > "$tmp/ccd"
 
@@ -52,9 +53,9 @@ for dir in "$data"/[0-9]*/; do
             xi = cos(d) * sin(a) / cc; eta = (cos(d0) * sin(d) - sin(d0) * cos(d) * cos(a)) / cc
             bsx = px0 + xi / d2r / dx; bsy = py0 + eta / d2r / dy
 
-            while ((getline line < fsrc) > 0) { split(line, f); ns++; csrc[f[3]]++; mx += f[1]; my += f[2] }
+            while ((getline line < fsrc) > 0) { split(line, f); ns++; csrc[f[3]]++; mx += f[1]; my += f[2]; srx += f[4]; sry += f[5] }
             sccd = mode_of(csrc, ns); sfrac = MODEFRAC
-            while ((getline line < fbkg) > 0) { split(line, f); nb++; cbkg[f[3]]++; bxs[nb] = f[1]; bys[nb] = f[2] }
+            while ((getline line < fbkg) > 0) { split(line, f); nb++; cbkg[f[3]]++; bxs[nb] = f[1]; bys[nb] = f[2]; brx += f[4]; bry += f[5] }
             bccd = mode_of(cbkg, nb); bfrac = MODEFRAC; nccd = 0; for (k in cbkg) nccd++
 
             # typical density on the bkg CCD: median of 40" cells, dropping partial/edge cells
@@ -85,9 +86,9 @@ for dir in "$data"/[0-9]*/; do
             offs = sqrt((sx - bsx)^2 + (sy - bsy)^2) * as / 60; offb = sqrt((bx - bsx)^2 + (by - bsy)^2) * as / 60
             cen = (ns ? sqrt((mx / ns - sx)^2 + (my / ns - sy)^2) * as : -1)
 
-            printf "%s\t%s\t%s\t%s\t%d\t%.3f\t%d\t%.3f\t%d\t%.1f\t%.1f\t%.2f\t%.1f\t%.2f\t%.0f\t%.2f\t%.2f\t%d\t%d\t%.2f\t%.2g\t%d\t%.1f\n", \
+            printf "%s\t%s\t%s\t%s\t%d\t%.3f\t%d\t%.3f\t%d\t%.1f\t%.1f\t%.2f\t%.1f\t%.2f\t%.0f\t%.2f\t%.2f\t%d\t%d\t%.2f\t%.2g\t%d\t%.1f\t%s\n", \
                 obs, inst, evt, mode, sccd, sfrac, bccd, bfrac, nccd, sr * as, br * as, br / sr, dist * as, dist / sr, pa, offs, offb, ns, nb, \
-                (ccd_dens > 0 ? bkg_dens / ccd_dens : -1), hs, nh, cen
+                (ccd_dens > 0 ? bkg_dens / ccd_dens : -1), hs, nh, cen, (ns && nb ? sprintf("%.1f\t%.1f", brx / nb - srx / ns, bry / nb - sry / ns) : "-\t-")
         }'
     done
 done
