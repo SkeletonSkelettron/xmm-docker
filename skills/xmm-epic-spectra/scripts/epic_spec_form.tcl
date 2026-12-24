@@ -18,18 +18,18 @@ array set label {pn PN mos1 MOS1 mos2 MOS2}
 set mos {
     SRCREGFILE       {$PREFIX_src_$OBSID.reg}
     BKGREGFILE       {$PREFIX_bkg_$OBSID.reg}
-    EBAND            {(PI in [150:12000])}
+    EBAND            {(PI in [200:12000])}
     EVENT_PATTERN    {*EMOS@_S*ImagingEvts.ds}
     WITH_U           yes
     U_PATTERN        {*EMOS@_U*ImagingEvts.ds}
     BKGRATE_TIMEBIN  100
-    BKGRATE_EXPR     {#XMMEA_EM && (PI>10000) && (PATTERN%)}
+    BKGRATE_EXPR     {#XMMEA_EM && (PI>10000) && (PATTERN==0)}
     BKGRATE_PLOT     no
     THRESHOLD        auto
     GTI_EXPR         {RATE<=$THRESHOLD}
     FILTER_EXPR      {#XMMEA_EM && gti($PREFIX_bkggti_$OBSID.fits,TIME) && (PI>150)}
     FLTRATE_TIMEBIN  100
-    FLTRATE_EXPR     {(PI>10000) && (PATTERN%) && #XMMEA_EM}
+    FLTRATE_EXPR     {(PI>10000) && (PATTERN==0) && #XMMEA_EM}
     FLTRATE_PLOT     no
     LC_MAKE          yes
     LC_ENERGYCOL     PI
@@ -60,7 +60,7 @@ set mos {
 set defaults(pn) {
     SRCREGFILE       {$PREFIX_src_$OBSID.reg}
     BKGREGFILE       {$PREFIX_bkg_$OBSID.reg}
-    EBAND            {(PI in [150:15000])}
+    EBAND            {(PI in [200:12000])}
     EVENT_PATTERN    {*EPN*ImagingEvts.ds}
     WITH_U           no
     U_PATTERN        {}
@@ -97,11 +97,11 @@ set defaults(pn) {
     EXTENDED         no
     MODELEE          yes
     MINCOUNTS        25
-    OVERSAMPLE       {}
+    OVERSAMPLE       3
 }
-# spmos1.sas screens the background rate with PATTERN<=12, spmos2.sas with PATTERN==0
-set defaults(mos1) [string map {@ 1 % <=12} $mos]
-set defaults(mos2) [string map {@ 2 % ==0} $mos]
+# Both MOS screen the background rate with PATTERN==0, as in ESA's thread and spmos2.sas (spmos1.sas had <=12)
+set defaults(mos1) [string map {@ 1} $mos]
+set defaults(mos2) [string map {@ 2} $mos]
 
 set obslist [lsort [glob -nocomplain -tails -types d -directory $datadir {[0-9]*}]]
 set ncpu 1; catch { set ncpu [exec nproc] }
@@ -270,6 +270,7 @@ foreach i $insts {
         field $f $i "Unscheduled event file" U_PATTERN "pattern"
     }
     field $f $i "Energy band (\$EBAND)" EBAND "" 1
+    note $f "ESA recommends 200-12000 eV;  the script had [expr {$ismos ? {150-12000} : {150-15000}}]"
 
     set f [section $p "Filter periods of high background" "evselect: background rate light curve (${P}_bkgrate_<obsid>.fits)"]
     field $f $i "timebinsize" BKGRATE_TIMEBIN "s;  SAS default: 1"
@@ -328,7 +329,7 @@ foreach i $insts {
 
     set f [section $p "Group the spectrum" "specgroup on ${P}_spec_<obsid>.fits with its background, RMF and ARF: ${P}_<obsid>.ds"]
     field $f $i "mincounts" MINCOUNTS "SAS default: 25"
-    field $f $i "oversample" OVERSAMPLE [expr {$ismos ? "spmos scripts: 3;  empty = not passed" : "empty = not passed (the pn script does not set it)"}]
+    field $f $i "oversample" OVERSAMPLE [expr {$ismos ? "spmos scripts: 3;  empty = not passed" : "ESA's thread: 3;  empty = not passed (as in the pn script)"}]
 }
 
 #------- Background spectrum follows the source one; psfenergy only for psf ------

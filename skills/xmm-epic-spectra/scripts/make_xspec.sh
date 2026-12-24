@@ -26,8 +26,8 @@ write() {  # write NAME PREFIX... -- one .xcm with the spectra of these prefixes
         echo '# Each spectrum has its own data group (spectrum number = group number):'
         while read -r i o p; do [ -n "$i" ] && printf '#   %2d  %s %s\n' "$i" "$o" "$p"; done <<< "$list"
         echo
-        echo 'set emin 0.2    ;# keV, lower end of the fitted range'
-        echo 'set emax 10.0   ;# keV, upper end'
+        echo 'set emin 0.199  ;# keV, lower end of the fitted range (just outside 0.2, so the first group stays)'
+        echo 'set emax 12.001 ;# keV, upper end; a group that crosses either end is dropped whole'
         echo
         echo 'query yes'
         echo 'data none'

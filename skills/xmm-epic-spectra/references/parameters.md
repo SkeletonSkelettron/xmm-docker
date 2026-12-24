@@ -45,18 +45,18 @@ The value used is in `<prefix>_threshold_<obsid>.txt` (`VALUE auto` or `VALUE ma
 
 ## Per-instrument keys
 
-Defaults come from the user's scripts. pn mincounts is 25 because the user asked for that (the script had 50). SAS defaults come from SAS 22.1 `config/<task>.par`.
+Defaults come from the user's scripts, except the four changes listed in SKILL.md → Pitfalls (script values in brackets). pn mincounts is 25 because the user asked for that (the script had 50). SAS defaults come from SAS 22.1 `config/<task>.par`.
 
 | section (task) | key | pn | MOS1 / MOS2 | SAS default |
 |---|---|---|---|---|
 | General | `EVENT_PATTERN` | `*EPN*ImagingEvts.ds` | `*EMOS1_S*` / `*EMOS2_S*ImagingEvts.ds` | |
 | | `WITH_U`, `U_PATTERN` | no | yes, `*EMOS1_U*` / `*EMOS2_U*ImagingEvts.ds` | |
-| | `EBAND` | `(PI in [150:15000])` | `(PI in [150:12000])` | |
+| | `EBAND` | `(PI in [200:12000])` (script: 150:15000) | `(PI in [200:12000])` (scripts: 150:12000) | |
 | Filter periods of high background (evselect) | `BKGRATE_TIMEBIN` | 100 s | 100 s | 1 |
-| | `BKGRATE_EXPR` | `#XMMEA_EP && (PI>10000&&PI<12000) && (PATTERN<=4)` | `#XMMEA_EM && (PI>10000) && (PATTERN<=12)` / `(PATTERN==0)` | |
+| | `BKGRATE_EXPR` | `#XMMEA_EP && (PI>10000&&PI<12000) && (PATTERN<=4)` | `#XMMEA_EM && (PI>10000) && (PATTERN==0)` (spmos1.sas: `<=12`) | |
 | Generate GTI (tabgtigen) | `THRESHOLD`, `GTI_EXPR` | `auto` (script: 0.4), `RATE<=$THRESHOLD` | `auto` (scripts: 0.35), same | |
 | Filter event file with GTI | `FILTER_EXPR` | `#XMMEA_EP && gti(...) && (PI>150)` | `#XMMEA_EM && gti(...) && (PI>150)` | |
-| Examine filtered file | `FLTRATE_TIMEBIN`, `FLTRATE_EXPR` | 100, `(PI in [10000:12000]) && (PATTERN<=4) && #XMMEA_EP` | 100, `(PI>10000) && (PATTERN<=12)` / `(PATTERN==0) && #XMMEA_EM` | 1 |
+| Examine filtered file | `FLTRATE_TIMEBIN`, `FLTRATE_EXPR` | 100, `(PI in [10000:12000]) && (PATTERN<=4) && #XMMEA_EP` | 100, `(PI>10000) && (PATTERN==0) && #XMMEA_EM` (spmos1.sas: `<=12`) | 1 |
 | Light curves (evselect, epiclccorr) | `LC_MAKE` | yes | yes (spmos scripts make none; the user asked for MOS light curves on 2026-11-12) | |
 | | `LC_ENERGYCOL`, `LC_TIMEBIN`, `LC_EBAND`, `LC_SRC_EXPR`, `LC_BKG_EXPR`, `LC_ABSCORR` | PI, 100, `$EBAND`, `... (PATTERN<=4) && $SRCREG && $LC_EBAND`, yes | PI, 100, `$EBAND`, `#XMMEA_EM ... (PATTERN<=12) ...`, yes | PHA, 1, -, -, yes |
 | Source spectrum (evselect) | `SRC_ENERGYCOL`, `SRC_BINSIZE`, `SRC_CHMIN`, `SRC_CHMAX` | PI, 5, 0, 20479 | PI, 5, 0, 11999 | PHA, 5, 0, 11999 |
@@ -65,7 +65,9 @@ Defaults come from the user's scripts. pn mincounts is 25 because the user asked
 | backscale | | no parameters | no parameters | |
 | rmfgen, arfgen | `DETMAPTYPE`, `PSFENERGY` | psf, 1.0 keV | psf, 2.0 keV (spmos leave the default) | flat, 2.0 |
 | | `EXTENDED`, `MODELEE` | no, yes | no, yes | no, yes |
-| specgroup | `MINCOUNTS`, `OVERSAMPLE` | 25, empty (not passed) | 25, 3 | 25, - |
+| | (fixed in `epic_spec.sh`) | `applyxcaladjustment=yes applyabsfluxcorr=yes` | same | yes, since SAS 22 |
+| specgroup | `MINCOUNTS`, `OVERSAMPLE` | 25, 3 (script: not set) | 25, 3 | 25, - |
+| | (set in `epic_spec.sh`) | `setbad`: channels outside `EBAND` and those the CCF calls bad (<100, ≥15000 eV) | same (<110, ≥9990 eV) | CCF |
 
 All dsplot calls use `withx=yes withy=yes`; the first one in each script lacked them. Each `*_PLOT` key is off by default.
 

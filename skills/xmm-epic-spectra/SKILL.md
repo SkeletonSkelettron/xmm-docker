@@ -55,7 +55,7 @@ This is the step after **xmm-sas-reduction** (emproc/epproc) and **xmm-regions**
    It writes `DATADIR/xspec_all.xcm` (every exposure), `xspec_pn.xcm` and `xspec_mos.xcm`:
    - one data group per spectrum, with the index→ObsID/prefix list in the header;
    - a `cd` into each folder before its `data` command, so the BACKFILE/RESPFILE/ANCRFILE names that specgroup wrote into the `.ds` resolve;
-   - `ignore bad`, an energy range from the Tcl variables `emin`/`emax` (0.2–10 keV), then `plot ldata`.
+   - `ignore bad`, an energy range from the Tcl variables `emin`/`emax` (0.2–12 keV, the same as `EBAND`), then `plot ldata`.
 
    Run it with `xspec - DATADIR/xspec_all.xcm`. Inside a container XSPEC may not start (see Pitfalls), so the user runs it on the host, where the shared home paths are the same.
 
@@ -79,11 +79,17 @@ The fields, defaults and SAS defaults are in references/parameters.md. Read it w
 - **SAS defaults are not the scripts' values:**
   - `energycolumn` PHA, `specchannelmax` 11999 (right for MOS, wrong for pn's 20479), `detmaptype` flat, `psfenergy` 2, `timebinsize` 1;
   - the scripts always pass every value explicitly, so keep that when adding steps;
-  - spmos scripts leave `psfenergy` at 2.0 and set `oversample=3`; the pn script sets `psfenergy=1.0` and no oversample;
+  - spmos scripts leave `psfenergy` at 2.0 and set `oversample=3`; the pn script sets `psfenergy=1.0` and no oversample (the form uses 3 for pn too);
   - an empty OVERSAMPLE means "not passed".
-- **MOS1 vs MOS2 background screening.** `spmos1.sas` uses `PATTERN<=12` for the background rate, `spmos2.sas` `PATTERN==0`. Both are kept as the user wrote them; mention the difference if the user asks about MOS GTIs.
+- **Four defaults differ from the scripts on purpose.** The user approved them on 2026-12-24, after a check against ESA's threads and XMM-SOC-CAL-TN-0018:
+  - pn `OVERSAMPLE` is 3 (script: not set), so groups are not much narrower than the energy resolution;
+  - `EBAND` is 0.2–12 keV (scripts: 0.15–15 pn, 0.15–12 MOS), the calibrated range. specgroup also gets `setbad` for the channels outside it, so the first and last group end at the band. For MOS the CCF marks everything above 9.99 keV bad, so its spectra end there;
+  - both MOS screen the background with `PATTERN==0` (spmos1.sas had `<=12`);
+  - arfgen gets `applyxcaladjustment=yes applyabsfluxcorr=yes` explicitly, because they are the default only since SAS 22.
+
+  A saved `epic_spec.conf` keeps its old values for the first three; "Reset to defaults" in the form brings the new ones.
 - **Matching binning.** The background spectrum must use the same energycolumn, binning and channels as the source spectrum, or specgroup's `backgndset` won't match. That is why "Same as source" is on by default.
-- **A fixed THRESHOLD fits few observations.** The scripts' numbers (pn 0.4, MOS 0.35 counts/s) are ESA's reference values for a `PATTERN==0` curve, but the pn and MOS1 scripts count more patterns. With 0.4, pn of RX J0420 0844140401 kept 7 of 208 bins and pn of PSR J0108 0670750101 107 of 1267, although most of that time was quiet. `auto` avoids this; when the user types a number, compare it with the curve first.
+- **A fixed THRESHOLD fits few observations.** The scripts' numbers (pn 0.4, MOS 0.35 counts/s) are ESA's reference values for a `PATTERN==0` curve, but the pn script and spmos1.sas count more patterns. With 0.4, pn of RX J0420 0844140401 kept 7 of 208 bins and pn of PSR J0108 0670750101 107 of 1267, although most of that time was quiet. `auto` avoids this; when the user types a number, compare it with the curve first.
 - **Tcl variable traces.** The form's `sync` writes to the traced array `v`. Without its reentry guard the nested traces blow up exponentially with three tabs and the form hangs at start. Keep the guard.
 - **Parallel safety.** Each folder job writes only its own folder and log. Status lines are short single appends. The per-task temp output is `LOGDIR/.last_<obsid>`, never a shared file.
 - **No XSPEC in a container.** `xspec` may not start inside a container: missing `libpython3.x`, lapack/blas, and SAS's libextra libstdc++ is too old for it. `show_products.sh` computes the spectrum with ftlist + awk and draws it with `gracebat`. In grace's `xydxdy` set type the columns are `x y dx dy`.

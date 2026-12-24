@@ -171,14 +171,24 @@ exposure() {  # exposure EVENTFILE -- all steps for one event list, products nam
     #------- Create response matrix and ancillary file -------------------------------
     run rmfgen spectrumset="${p}_spec$o.fits" rmfset="${p}$o.rmf" || return
     local psf=(); [ "$DETMAPTYPE" = psf ] && psf=(psfenergy="$PSFENERGY")
+    # Both effective-area corrections are the default only since SAS 22, so they are passed explicitly.
     run arfgen spectrumset="${p}_spec$o.fits" arfset="${p}$o.arf" withrmfset=yes rmfset="${p}$o.rmf" \
         badpixlocation="${p}_flt_evt$o.fits" detmaptype="$DETMAPTYPE" "${psf[@]}" \
-        extendedsource="$EXTENDED" modelee="$MODELEE" || return
+        extendedsource="$EXTENDED" modelee="$MODELEE" applyxcaladjustment=yes applyabsfluxcorr=yes || return
 
     #------- Group the spectrum ------------------------------------------------------
     # The scripts' copies (pn_spec1.fits, mos1spec.fits, ...) only gave unique names; the ObsID does that now.
-    local ovs=(); [ -n "$OVERSAMPLE" ] && ovs=(oversample="$OVERSAMPLE")
-    run specgroup spectrumset="${p}_spec$o.fits" mincounts="$MINCOUNTS" "${ovs[@]}" rmfset="${p}$o.rmf" \
+    # Channels outside $EBAND are empty by selection. They are set bad together with the channels that the CCF
+    # calls bad (it keeps 100-15000 eV for pn, 110-9990 eV for MOS); otherwise the first and the last group
+    # would reach across them and XSPEC would compare the model with counts that were cut away.
+    local ovs=() bad=() lo hi b=$SRC_BINSIZE re='PI +[iI][nN] +\[([0-9]+):([0-9]+)\]'
+    [ -n "$OVERSAMPLE" ] && ovs=(oversample="$OVERSAMPLE")
+    if [ "$SRC_ENERGYCOL" = PI ] && [[ $SRC_EXPR == *'$EBAND'* && $EBAND =~ $re ]]; then
+        lo=${BASH_REMATCH[1]} hi=${BASH_REMATCH[2]}
+        case $p in pn*) ((lo<100)) && lo=100; ((hi>15000)) && hi=15000;; *) ((lo<110)) && lo=110; ((hi>9990)) && hi=9990;; esac
+        bad=(setbad="0-$(((lo+b-1)/b-1)),$((hi/b))-$((SRC_CHMAX/b))")
+    fi
+    run specgroup spectrumset="${p}_spec$o.fits" mincounts="$MINCOUNTS" "${ovs[@]}" "${bad[@]}" rmfset="${p}$o.rmf" \
         arfset="${p}$o.arf" backgndset="${p}_bkg_spec$o.fits" groupedset="${p}$o.ds" || return
 }
 
